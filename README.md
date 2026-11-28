@@ -213,6 +213,34 @@ speaking roles, the reserve deacon never speaks (they're the backup speaker,
 though they may open or close), and it aims to pair each opening/closing slot
 with one speaking slot.
 
+### Exporting a schedule (Excel / PDF)
+
+Every schedule page has an **Export** button that downloads what it shows as a
+formatted `.xlsx` or `.pdf` — nothing to configure, and no spreadsheet skills
+needed at the other end:
+
+| Page | Export covers |
+| --- | --- |
+| `/schedule` | Every team for the next 12 weeks |
+| `/schedule/day/[date]` | That one service date, all teams |
+| `/admin/schedule` | The team currently selected, up to a year out |
+
+The **Excel** workbook puts each team on its own sheet, with a branded title
+block, frozen headers, sized columns, zebra rows, and a tinted cell wherever a
+slot is still unfilled. The **PDF** is laid out server-side (so it looks the
+same for everyone, on any browser): a teal header band on every page, tables
+that repeat their header when they break across pages, and a legend plus page
+numbers in the footer. The day sheet prints as team cards, two to a row.
+
+Both come from `GET /api/schedule/export` (`lib/schedule-export/`), which reads
+through the caller's own Supabase session — an export can never include more
+than the page it came from. **Print** on the day sheet is unchanged: it still
+uses the browser dialog and prints what's on screen.
+
+> Excel's page setup is stamped A4 by the writer we use, and it has no
+> fit-to-width setting. For printing, reach for the PDF — it's sized for US
+> Letter and paginates properly.
+
 ### Email reminders & availability polls (Resend — prepped, dormant)
 
 The notify flow works end-to-end today but skips actual delivery until the
@@ -282,9 +310,11 @@ app/
   api/feature-requests/ Route handler that creates the GitHub issue
   schedule/             Serve schedule (all teams + "my assignments")
   schedule/availability Self-service blackout dates
+  schedule/day/[date]   Printable / exportable day sheet for one service date
   schedule/confirm      Tokenized availability-poll response (no login)
   api/schedule/         Route handlers: generate rotation, send notifications,
-                        Breeze directory sync (breeze/preview + breeze/apply)
+                        export (xlsx/pdf), Breeze directory sync
+                        (breeze/preview + breeze/apply)
   pending/              Holding page for signed-in but unapproved accounts
   api/audit/            Route handler that records page views / clicks
   api/admin/            Breeze gateway probe (super admin only)
@@ -311,6 +341,7 @@ lib/
   feature-requests.ts   Shared, non-secret tracker constants
   supabase/             Browser / server / middleware Supabase clients
   scheduling/           Fair-rotation engine + server helpers
+  schedule-export/      Excel + PDF schedule exports (model, query, writers)
   email.ts              Resend sending + templates (dormant until DNS)
   breeze.ts             Breeze ChMS client + read-only directory sync planner
   breeze-gateway.ts     App-side permission gate for every Breeze call
