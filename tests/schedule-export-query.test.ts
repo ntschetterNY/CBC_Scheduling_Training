@@ -135,4 +135,35 @@ describe("buildScheduleExport — all data", () => {
       ["gte:service_date", "lte:service_date"]
     );
   });
+
+  it("applies an explicit from/to date range", async () => {
+    const calls: Call[] = [];
+    const sb = fakeSupabase(
+      { teams, schedule_roles: roles, assignments: assignments() },
+      calls
+    );
+    const model = await buildScheduleExport(sb, {
+      scope: "all",
+      from: "2021-01-01",
+      to: "2021-12-31",
+    });
+    const dates = model.sections.flatMap((s) => s.dates);
+    assert.ok(dates.length > 0);
+    assert.ok(dates.every((d) => d >= "2021-01-01" && d <= "2021-12-31"));
+    assert.ok(!model.sections.some((s) => s.teamName === "Old Choir"));
+  });
+
+  it("from alone drops the past but keeps everything ahead", async () => {
+    const calls: Call[] = [];
+    const sb = fakeSupabase(
+      { teams, schedule_roles: roles, assignments: assignments() },
+      calls
+    );
+    await buildScheduleExport(sb, { scope: "team", teamId: "t1", from: "2024-06-01" });
+    const c = calls.find((x) => x.table === "assignments")!;
+    assert.deepEqual(
+      c.filters.filter((f) => f.includes("service_date")),
+      ["gte:service_date"]
+    );
+  });
 });

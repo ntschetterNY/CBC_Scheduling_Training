@@ -21,6 +21,8 @@ export const dynamic = "force-dynamic";
  *   date    YYYY-MM-DD                     (required for scope=day)
  *   weeks   1-52                           (optional, scope=all|team; left
  *                                          out, every date on record)
+ *   from    YYYY-MM-DD                     (optional, scope=all|team)
+ *   to      YYYY-MM-DD                     (optional, scope=all|team)
  *
  * Reads run on the caller's own Supabase session, so row-level security — not
  * this handler — decides what can end up in the file. Any signed-in, approved
@@ -80,12 +82,29 @@ export async function GET(req: Request) {
     ? Math.min(Math.max(Math.trunc(weeksRaw), 1), 52)
     : undefined;
 
+  const from = params.get("from") || undefined;
+  const to = params.get("to") || undefined;
+  if ((from && !ISO_DATE.test(from)) || (to && !ISO_DATE.test(to))) {
+    return NextResponse.json(
+      { error: "from and to must be dates of YYYY-MM-DD." },
+      { status: 400 }
+    );
+  }
+  if (from && to && from > to) {
+    return NextResponse.json(
+      { error: "The start date is after the end date." },
+      { status: 400 }
+    );
+  }
+
   try {
     const model = await buildScheduleExport(actor.supabase, {
       scope,
       teamId,
       date,
       weeks,
+      from,
+      to,
     });
     const body =
       format === "xlsx"
