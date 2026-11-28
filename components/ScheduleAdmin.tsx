@@ -978,7 +978,7 @@ export function ScheduleAdmin({
           <div className="flex flex-wrap items-center gap-2">
             {/* Exports the team on screen, including any roles whose slots are
                 still open — handy for checking a rotation before sending it. */}
-            <ScheduleExportMenu scope="team" teamId={teamId} weeks={52} />
+            <ScheduleExportMenu scope="team" teamId={teamId} />
             {dates.length > 0 && (
               <button
                 onClick={() => void clearSchedule()}

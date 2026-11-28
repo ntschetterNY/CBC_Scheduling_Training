@@ -17,9 +17,31 @@ export type ExportRequest = {
   teamId?: string;
   /** Required for `scope=day` (YYYY-MM-DD). */
   date?: string;
-  /** Weeks ahead for `all` / `team`. */
-  weeks: number;
+  /**
+   * Optional horizon in weeks ahead for `all` / `team`. Left out, the export
+   * covers every date on record, past and future.
+   */
+  weeks?: number;
 };
+
+/** PostgREST caps a single response (1,000 rows by default), so page through. */
+const PAGE_SIZE = 1000;
+
+async function fetchAll<T>(
+  page: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const { data, error } = await page(start, start + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const batch = (data ?? []) as T[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) return rows;
+  }
+}
 
 type TeamRow = { id: string; name: string; sort_order: number };
 type RoleRow = {
@@ -53,50 +75,55 @@ export async function buildScheduleExport(
   req: ExportRequest
 ): Promise<ScheduleExport> {
   const isDay = req.scope === "day";
-  const from = isDay ? req.date! : new Date().toISOString().slice(0, 10);
-  let to = from;
-  if (!isDay) {
+  // A day sheet is one date. The broad exports cover every date on record
+  // unless a horizon is asked for explicitly.
+  let from: string | undefined;
+  let to: string | undefined;
+  if (isDay) {
+    from = to = req.date!;
+  } else if (req.weeks) {
+    from = new Date().toISOString().slice(0, 10);
     const horizon = new Date(from + "T00:00:00");
     horizon.setDate(horizon.getDate() + req.weeks * 7);
     to = horizon.toISOString().slice(0, 10);
   }
 
-  // Teams: active ones for the broad exports, but the named team either way —
-  // an admin looking at an inactive team can still export it.
+  // Teams: every team, active or not. Teams with nothing scheduled are still
+  // left off the broad exports below, so retired teams only show up when they
+  // have assignments on record.
   const teamQuery = supabase
     .from("teams")
     .select("id, name, sort_order")
     .order("sort_order");
   const { data: teamData, error: teamErr } =
-    req.scope === "team"
-      ? await teamQuery.eq("id", req.teamId!)
-      : await teamQuery.eq("active", true);
+    req.scope === "team" ? await teamQuery.eq("id", req.teamId!) : await teamQuery;
   if (teamErr) throw new Error(teamErr.message);
   const teams = (teamData ?? []) as TeamRow[];
 
-  const [{ data: roleData, error: roleErr }, { data: assignData, error: assignErr }] =
-    await Promise.all([
+  const [roles, assignmentRows] = await Promise.all([
+    fetchAll<RoleRow>((start, end) =>
       supabase
         .from("schedule_roles")
         .select("id, team_id, name, sort_order, active")
-        .order("sort_order"),
-      (() => {
-        const q = supabase
-          .from("assignments")
-          .select(
-            "id, team_id, role_id, service_date, status, people(id, full_name)"
-          )
-          .gte("service_date", from)
-          .lte("service_date", to)
-          .order("service_date");
-        return req.scope === "team" ? q.eq("team_id", req.teamId!) : q;
-      })(),
-    ]);
-  if (roleErr) throw new Error(roleErr.message);
-  if (assignErr) throw new Error(assignErr.message);
+        .order("sort_order")
+        .order("id")
+        .range(start, end)
+    ),
+    fetchAll<AssignmentRow>((start, end) => {
+      let q = supabase
+        .from("assignments")
+        .select(
+          "id, team_id, role_id, service_date, status, people(id, full_name)"
+        );
+      if (from) q = q.gte("service_date", from);
+      if (to) q = q.lte("service_date", to);
+      if (req.scope === "team") q = q.eq("team_id", req.teamId!);
+      // A stable order (date, then id) keeps pages from overlapping.
+      return q.order("service_date").order("id").range(start, end);
+    }),
+  ]);
 
-  const roles = (roleData ?? []) as RoleRow[];
-  const assignments = ((assignData ?? []) as unknown as AssignmentRow[]).filter((a) =>
+  const assignments = assignmentRows.filter((a) =>
     teams.some((t) => t.id === a.team_id)
   );
 
@@ -144,8 +171,8 @@ export async function buildScheduleExport(
     return {
       layout: "day",
       title: "Day Sheet",
-      subtitle: fmtLongDate(from),
-      fileBase: `crossbridge-day-sheet-${from}`,
+      subtitle: fmtLongDate(req.date!),
+      fileBase: `crossbridge-day-sheet-${req.date}`,
       generatedAt,
       sections,
       note:
@@ -159,7 +186,9 @@ export async function buildScheduleExport(
   const covered =
     allDates.length > 0
       ? fmtDateRange(allDates[0], allDates[allDates.length - 1])
-      : `Next ${req.weeks} weeks`;
+      : req.weeks
+        ? `Next ${req.weeks} weeks`
+        : "No service dates on record";
 
   if (req.scope === "team") {
     const teamName = teams[0]?.name ?? "Team";
