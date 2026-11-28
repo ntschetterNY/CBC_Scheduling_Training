@@ -19,7 +19,8 @@ export const dynamic = "force-dynamic";
  *   scope   "all" | "team" | "day"         (default "all")
  *   teamId  uuid                           (required for scope=team)
  *   date    YYYY-MM-DD                     (required for scope=day)
- *   weeks   1-52                           (default 12, scope=all|team)
+ *   weeks   1-52                           (optional, scope=all|team; left
+ *                                          out, every date on record)
  *
  * Reads run on the caller's own Supabase session, so row-level security — not
  * this handler — decides what can end up in the file. Any signed-in, approved
@@ -72,10 +73,12 @@ export async function GET(req: Request) {
     );
   }
 
-  const weeksRaw = Number(params.get("weeks") ?? 12);
+  // No `weeks` means all data: every date on record, past and future.
+  const weeksParam = params.get("weeks");
+  const weeksRaw = weeksParam === null ? NaN : Number(weeksParam);
   const weeks = Number.isFinite(weeksRaw)
     ? Math.min(Math.max(Math.trunc(weeksRaw), 1), 52)
-    : 12;
+    : undefined;
 
   try {
     const model = await buildScheduleExport(actor.supabase, {

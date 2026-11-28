@@ -53,7 +53,8 @@ export function ScheduleExportMenu({
   teamId?: string;
   /** Required when `scope` is "day" (YYYY-MM-DD). */
   date?: string;
-  /** How far ahead to include; the API clamps this to 1-52. */
+  /** Optional horizon in weeks; the API clamps it to 1-52. Left out, the
+   *  file covers every date on record. */
   weeks?: number;
   variant?: "secondary" | "primary" | "ghost";
   align?: "left" | "right";

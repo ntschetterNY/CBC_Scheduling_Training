@@ -159,7 +159,7 @@ export default async function SchedulePage() {
             <h2 className="section-title">Upcoming schedule</h2>
             {/* Exports every team, not just the tab on screen — one sheet per
                 team in the workbook, every team in the PDF. */}
-            <ScheduleExportMenu scope="all" weeks={12} label="Export all teams" />
+            <ScheduleExportMenu scope="all" label="Export all teams" />
           </div>
           <ScheduleBrowser
             teams={teamList}
