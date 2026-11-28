@@ -15,6 +15,11 @@
  *   - "general" roles are a plain rotation: one slot per person per week.
  *   - Everyone is spread as evenly as possible, both in total serving days
  *     and within each role category, honoring blackout dates.
+ *   - History evens out the established rotation but is never a debt: people
+ *     below the team average (new members, people back from a long break)
+ *     start at the average, so they don't serve every week to catch up.
+ *   - Newcomers (no history while others have some) are kept off the same
+ *     Sunday as each other, so each serves alongside experienced people.
  */
 
 export type RoleCategory =
@@ -166,6 +171,42 @@ export function generateSchedule({
     state.get(personId)!.daysServed = days.size;
   }
 
+  // Newcomers: no history at all while the rest of the team has some. They
+  // start "caught up" (see below) and are kept apart from each other.
+  const newcomers = new Set<string>();
+  if (historyDays.size > 0) {
+    for (const m of members) if (!historyDays.has(m.id)) newcomers.add(m.id);
+  }
+
+  // History only says who is ahead or behind *within* the established
+  // rotation — it must not become a debt that people new to the team (or
+  // back from a long absence) pay off by serving every week until they've
+  // matched months of other people's service. So lift anyone below the team
+  // average up to it: they join the rotation at an even share from the first
+  // week, while anyone above average still sits out a little to even out.
+  const hasHistory = (id: string) => historyDays.has(id);
+  liftToAverage(
+    members.map((m) => m.id),
+    hasHistory,
+    (id) => state.get(id)!.daysServed,
+    (id, v) => (state.get(id)!.daysServed = v)
+  );
+  for (const category of Object.keys(emptyCategoryCounts()) as RoleCategory[]) {
+    const categoryRoles = roles.filter((r) => r.category === category);
+    if (categoryRoles.length === 0) continue;
+    // Average only over people who can actually fill this category, so a
+    // restricted role (capabilities) isn't dragged down by ineligible zeros.
+    const eligible = members
+      .map((m) => m.id)
+      .filter((id) => categoryRoles.some((r) => isEligible(id, r.id)));
+    liftToAverage(
+      eligible,
+      hasHistory,
+      (id) => state.get(id)!.byCategory[category],
+      (id, v) => (state.get(id)!.byCategory[category] = v)
+    );
+  }
+
   const categoryOrder: Record<RoleCategory, number> = {
     speaking: 0,
     reserve: 1,
@@ -222,6 +263,17 @@ export function generateSchedule({
           score += 1;
         }
 
+        // Spread newcomers out: pair each with experienced people rather
+        // than putting two new members on the same Sunday.
+        if (newcomers.has(m.id) && !servedToday.has(m.id)) {
+          for (const other of servedToday) {
+            if (newcomers.has(other)) {
+              score += NEWCOMER_CLUSTER_PENALTY;
+              break;
+            }
+          }
+        }
+
         // Deterministic tie-break that rotates week to week so equal-score
         // candidates take turns instead of always going alphabetically.
         const rotation =
@@ -253,6 +305,28 @@ export function generateSchedule({
   });
 
   return out;
+}
+
+/**
+ * Strong enough to outweigh one extra turn in a category (10) plus a served
+ * day (4), so two newcomers only share a Sunday when nobody else can serve.
+ */
+const NEWCOMER_CLUSTER_PENALTY = 15;
+
+/**
+ * Raise every value in `ids` that's below the mean of the `reference` people
+ * (those with history — newcomers' zeros would drag the mean down) up to it.
+ */
+function liftToAverage(
+  ids: string[],
+  isReference: (id: string) => boolean,
+  get: (id: string) => number,
+  set: (id: string, v: number) => void
+) {
+  const ref = ids.filter(isReference);
+  if (ref.length === 0) return;
+  const mean = ref.reduce((sum, id) => sum + get(id), 0) / ref.length;
+  for (const id of ids) if (get(id) < mean) set(id, mean);
 }
 
 /** True when `lastServed` is exactly the Sunday before `date`. */
