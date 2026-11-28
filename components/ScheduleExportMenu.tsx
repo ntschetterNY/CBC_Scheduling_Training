@@ -5,6 +5,14 @@ import { useEffect, useRef, useState } from "react";
 type Scope = "all" | "team" | "day";
 type Format = "xlsx" | "pdf";
 
+/** Today as YYYY-MM-DD in the viewer's own time zone. */
+function localToday() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
 /** Pull the server's filename out of Content-Disposition, with a fallback. */
 function filenameFrom(header: string | null, fallback: string) {
   const match = header?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
@@ -64,6 +72,12 @@ export function ScheduleExportMenu({
   const [busy, setBusy] = useState<Format | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // Date range for the broad exports. Starts at today so past dates stay out
+  // unless asked for; a blank end means "everything ahead".
+  const showRange = scope !== "day";
+  const [fromDate, setFromDate] = useState(localToday);
+  const [toDate, setToDate] = useState("");
+  const rangeInvalid = showRange && !!fromDate && !!toDate && fromDate > toDate;
 
   // Close on outside click / Escape, matching the site nav.
   useEffect(() => {
@@ -93,6 +107,8 @@ export function ScheduleExportMenu({
       if (teamId) params.set("teamId", teamId);
       if (date) params.set("date", date);
       if (weeks) params.set("weeks", String(weeks));
+      if (showRange && fromDate) params.set("from", fromDate);
+      if (showRange && toDate) params.set("to", toDate);
 
       const res = await fetch(`/api/schedule/export?${params}`);
       if (!res.ok) {
@@ -150,10 +166,46 @@ export function ScheduleExportMenu({
       {open && (
         <div
           role="menu"
-          className={`absolute z-50 mt-2 w-64 overflow-hidden rounded-2xl border
+          className={`absolute z-50 mt-2 w-72 overflow-hidden rounded-2xl border
             border-brand-border bg-brand-card py-1 shadow-card
             ${align === "left" ? "left-0" : "right-0"}`}
         >
+          {showRange && (
+            <div className="border-b border-brand-border px-4 pb-3 pt-2">
+              <p className="pb-2 font-sans text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-muted">
+                Dates
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="font-sans text-xs text-brand-muted">
+                  From
+                  <input
+                    type="date"
+                    value={fromDate}
+                    max={toDate || undefined}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-brand-border bg-brand-surface px-2 py-1 text-sm text-brand-text"
+                  />
+                </label>
+                <label className="font-sans text-xs text-brand-muted">
+                  To
+                  <input
+                    type="date"
+                    value={toDate}
+                    min={fromDate || undefined}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-brand-border bg-brand-surface px-2 py-1 text-sm text-brand-text"
+                  />
+                </label>
+              </div>
+              <p className="pt-1.5 font-sans text-[11px] text-brand-muted">
+                {rangeInvalid
+                  ? "From must be on or before To."
+                  : `Leave a date blank for no limit${
+                      fromDate || toDate ? "" : " (all dates)"
+                    }.`}
+              </p>
+            </div>
+          )}
           <p className="px-4 pb-1 pt-2 font-sans text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-muted">
             Download as
           </p>
@@ -163,7 +215,7 @@ export function ScheduleExportMenu({
               type="button"
               role="menuitem"
               onClick={() => void download(opt.format)}
-              disabled={busy !== null}
+              disabled={busy !== null || rangeInvalid}
               className="flex w-full items-start gap-3 px-4 py-2.5 text-left
                 transition-colors hover:bg-brand-surface disabled:opacity-50"
             >

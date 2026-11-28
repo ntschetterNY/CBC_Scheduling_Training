@@ -22,6 +22,10 @@ export type ExportRequest = {
    * covers every date on record, past and future.
    */
   weeks?: number;
+  /** Optional first date to include (YYYY-MM-DD), for `all` / `team`. */
+  from?: string;
+  /** Optional last date to include (YYYY-MM-DD), for `all` / `team`. */
+  to?: string;
 };
 
 /** PostgREST caps a single response (1,000 rows by default), so page through. */
@@ -86,6 +90,11 @@ export async function buildScheduleExport(
     const horizon = new Date(from + "T00:00:00");
     horizon.setDate(horizon.getDate() + req.weeks * 7);
     to = horizon.toISOString().slice(0, 10);
+  }
+  // An explicit date range wins over the weeks horizon, end by end.
+  if (!isDay) {
+    if (req.from) from = req.from;
+    if (req.to) to = req.to;
   }
 
   // Teams: every team, active or not. Teams with nothing scheduled are still
@@ -186,7 +195,9 @@ export async function buildScheduleExport(
   const covered =
     allDates.length > 0
       ? fmtDateRange(allDates[0], allDates[allDates.length - 1])
-      : req.weeks
+      : req.from || req.to
+        ? "No service dates in this range"
+        : req.weeks
         ? `Next ${req.weeks} weeks`
         : "No service dates on record";
 
