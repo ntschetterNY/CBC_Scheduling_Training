@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ScheduleExportMenu } from "./ScheduleExportMenu";
 
 /**
- * Screen-only controls for the day sheet: previous / next service date,
- * a free date picker for ad hoc lookups, and the print button. The print
- * button uses the browser's print dialog, which doubles as "Save as PDF"
- * everywhere, so the sheet needs no PDF library or server rendering.
+ * Screen-only controls for the day sheet: previous / next service date, a
+ * free date picker for ad hoc lookups, the print button, and the export menu.
+ *
+ * Print uses the browser's own dialog (which doubles as "Save as PDF") and
+ * prints what's on screen; Export downloads the server-rendered Excel or PDF,
+ * which looks the same for everyone no matter the browser.
  */
 export function DaySheetControls({
   date,
@@ -49,9 +52,10 @@ export function DaySheetControls({
         className="input w-auto"
         aria-label="Jump to date"
       />
-      <button type="button" onClick={() => window.print()} className="btn-primary">
-        Print / Save PDF
+      <button type="button" onClick={() => window.print()} className="btn-secondary">
+        Print
       </button>
+      <ScheduleExportMenu scope="day" date={date} variant="primary" />
     </div>
   );
 }

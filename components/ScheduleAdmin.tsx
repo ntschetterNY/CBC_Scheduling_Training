@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { ScheduleExportMenu } from "./ScheduleExportMenu";
 
 type Team = { id: string; name: string; slug: string; active: boolean; sort_order: number };
 type Role = { id: string; name: string; category: string; sort_order: number; active: boolean };
@@ -974,15 +975,20 @@ export function ScheduleAdmin({
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="section-title">Upcoming schedule</h2>
-          {dates.length > 0 && (
-            <button
-              onClick={() => void clearSchedule()}
-              disabled={busy}
-              className="btn-ghost text-xs text-brand-danger"
-            >
-              Clear schedule
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Exports the team on screen, including any roles whose slots are
+                still open — handy for checking a rotation before sending it. */}
+            <ScheduleExportMenu scope="team" teamId={teamId} weeks={52} />
+            {dates.length > 0 && (
+              <button
+                onClick={() => void clearSchedule()}
+                disabled={busy}
+                className="btn-ghost text-xs text-brand-danger"
+              >
+                Clear schedule
+              </button>
+            )}
+          </div>
         </div>
         {dates.length === 0 ? (
           <p className="prose-body text-sm">

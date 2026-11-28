@@ -8,6 +8,7 @@ import {
 } from "@/components/BreezeScheduleSection";
 import { PageHero } from "@/components/PageHero";
 import { ScheduleBrowser } from "@/components/ScheduleBrowser";
+import { ScheduleExportMenu } from "@/components/ScheduleExportMenu";
 import { isSuperAdmin } from "@/lib/access";
 import { isBreezeConfigured } from "@/lib/breeze";
 import { createClient } from "@/lib/supabase/server";
@@ -154,7 +155,12 @@ export default async function SchedulePage() {
 
         {/* Team-tabbed schedule, mirroring the admin scheduling page */}
         <section className="mb-10">
-          <h2 className="section-title mb-3">Upcoming schedule</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="section-title">Upcoming schedule</h2>
+            {/* Exports every team, not just the tab on screen — one sheet per
+                team in the workbook, every team in the PDF. */}
+            <ScheduleExportMenu scope="all" weeks={12} label="Export all teams" />
+          </div>
           <ScheduleBrowser
             teams={teamList}
             roles={roleList}
